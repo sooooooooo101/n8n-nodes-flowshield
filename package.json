@@ -1,0 +1,56 @@
+{
+  "name": "n8n-nodes-flowshield",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Zero-dependency FlowShield monitoring node for n8n: detect empty runs and AI polite refusals at the edge with Fail-Open pass-through.",
+  "author": {
+    "name": "sooooooooo101",
+    "email": "sooooooooo101@users.noreply.github.com"
+  },
+  "homepage": "https://flowshield-app.gajml84460.workers.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sooooooooo101/n8n-nodes-flowshield.git"
+  },
+  "bugs": {
+    "url": "https://github.com/sooooooooo101/n8n-nodes-flowshield/issues"
+  },
+  "keywords": [
+    "n8n-community-node-package",
+    "n8n",
+    "monitoring",
+    "ai",
+    "silent-failure",
+    "flowshield"
+  ],
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "dist/credentials/FlowShieldApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/FlowShield/FlowShield.node.js"
+    ]
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  },
+  "peerDependenciesMeta": {
+    "n8n-workflow": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}

@@ -1,0 +1,192 @@
+import type {
+  IExecuteFunctions,
+  INodeExecutionData,
+  INodeType,
+  INodeTypeDescription,
+} from '../../n8n-types';
+import {
+  evaluateItemsAtEdge,
+  type EdgeResultType,
+} from './edge-detector';
+
+export interface FlowShieldIngestPayload {
+  workflowId: string;
+  workflowName: string;
+  executionId: string;
+  nodeName: string;
+  resultType: EdgeResultType;
+  itemCount: number;
+  matchedRule?: string;
+  summary: string;
+  checkedAt: string;
+}
+
+const DEFAULT_TIMEOUT_MS = 3000;
+const MIN_TIMEOUT_MS = 500;
+const MAX_TIMEOUT_MS = 10000;
+
+function clampTimeoutMs(value: unknown): number {
+  const num = Number(value);
+  if (!Number.isFinite(num)) {
+    return DEFAULT_TIMEOUT_MS;
+  }
+  return Math.min(MAX_TIMEOUT_MS, Math.max(MIN_TIMEOUT_MS, Math.round(num)));
+}
+
+export class FlowShield implements INodeType {
+  description: INodeTypeDescription = {
+    displayName: 'FlowShield Monitor',
+    name: 'flowShield',
+    icon: 'fa:shield-alt',
+    group: ['transform'],
+    version: 1,
+    subtitle:
+      '={{$parameter["watchEmptyRun"] ? "Empty" : ""}}{{$parameter["watchEmptyRun"] && $parameter["watchAiRefusal"] ? " + " : ""}}{{$parameter["watchAiRefusal"] ? "AI Refusal" : ""}}',
+    description:
+      'Monitor n8n workflow output at the edge for empty runs and AI polite refusals with Fail-Open pass-through.',
+    defaults: {
+      name: 'FlowShield Monitor',
+    },
+    inputs: ['main'],
+    outputs: ['main'],
+    credentials: [
+      {
+        name: 'flowShieldApi',
+        required: true,
+      },
+    ],
+    properties: [
+      {
+        displayName: 'Watch Empty Runs',
+        name: 'watchEmptyRun',
+        type: 'boolean',
+        default: true,
+        description:
+          'Whether to flag executions that produce zero items or empty JSON payloads.',
+      },
+      {
+        displayName: 'Watch AI Refusals',
+        name: 'watchAiRefusal',
+        type: 'boolean',
+        default: true,
+        description:
+          'Whether to detect English and Japanese AI polite refusals locally at the edge.',
+      },
+      {
+        displayName: 'Custom Patterns',
+        name: 'customPatterns',
+        type: 'string',
+        typeOptions: {
+          rows: 4,
+        },
+        default: '',
+        placeholder: 'e.g. cannot process, /policy violation/i',
+        description:
+          'Optional comma- or newline-separated keywords or ReDoS-safe /regex/i patterns evaluated locally.',
+      },
+      {
+        displayName: 'Timeout (ms)',
+        name: 'timeoutMs',
+        type: 'number',
+        typeOptions: {
+          minValue: MIN_TIMEOUT_MS,
+          maxValue: MAX_TIMEOUT_MS,
+        },
+        default: DEFAULT_TIMEOUT_MS,
+        description:
+          'Maximum time in milliseconds to wait for the FlowShield ingest endpoint before failing open (500–10000 ms).',
+      },
+    ],
+  };
+
+  async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
+    const items = this.getInputData();
+
+    try {
+      const watchEmptyRun = Boolean(
+        this.getNodeParameter('watchEmptyRun', 0, true),
+      );
+      const watchAiRefusal = Boolean(
+        this.getNodeParameter('watchAiRefusal', 0, true),
+      );
+      const rawCustomPatterns = this.getNodeParameter('customPatterns', 0, '');
+      const customPatterns =
+        typeof rawCustomPatterns === 'string' ? rawCustomPatterns : '';
+      const timeoutMs = clampTimeoutMs(
+        this.getNodeParameter('timeoutMs', 0, DEFAULT_TIMEOUT_MS),
+      );
+
+      const detection = evaluateItemsAtEdge(items, {
+        watchEmptyRun,
+        watchAiRefusal,
+        customPatterns,
+      });
+
+      const credentials = await this.getCredentials('flowShieldApi');
+      const baseUrl =
+        typeof credentials?.baseUrl === 'string'
+          ? credentials.baseUrl.trim()
+          : '';
+      const ingestToken =
+        typeof credentials?.ingestToken === 'string'
+          ? credentials.ingestToken.trim()
+          : '';
+
+      if (
+        baseUrl.length > 0 &&
+        /^https?:\/\//i.test(baseUrl) &&
+        ingestToken.length > 0
+      ) {
+        const workflow =
+          typeof this.getWorkflow === 'function' ? this.getWorkflow() : undefined;
+        const node =
+          typeof this.getNode === 'function' ? this.getNode() : undefined;
+        const executionId =
+          typeof this.getExecutionId === 'function'
+            ? this.getExecutionId()
+            : undefined;
+
+        const payload: FlowShieldIngestPayload = {
+          workflowId: workflow?.id !== undefined && workflow?.id !== null ? String(workflow.id) : 'unknown',
+          workflowName:
+            typeof workflow?.name === 'string' && workflow.name.length > 0
+              ? workflow.name
+              : 'unknown',
+          executionId:
+            typeof executionId === 'string' && executionId.length > 0
+              ? executionId
+              : 'unknown',
+          nodeName:
+            typeof node?.name === 'string' && node.name.length > 0
+              ? node.name
+              : 'FlowShield Monitor',
+          resultType: detection.resultType,
+          itemCount: detection.itemCount,
+          matchedRule: detection.matchedRule,
+          summary: detection.summary,
+          checkedAt: new Date().toISOString(),
+        };
+
+        const endpoint = `${baseUrl.replace(/\/+$/, '')}/api/v1/ingest`;
+        const signal =
+          typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+            ? AbortSignal.timeout(timeoutMs)
+            : undefined;
+
+        await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${ingestToken}`,
+          },
+          body: JSON.stringify(payload),
+          signal,
+        });
+      }
+    } catch {
+      /* Fail-Open: never interrupt production workflow */
+    }
+
+    return [items];
+  }
+}

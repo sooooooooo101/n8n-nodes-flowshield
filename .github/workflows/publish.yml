@@ -1,0 +1,38 @@
+name: Publish n8n-nodes-flowshield
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  verify-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install devDependencies
+        run: npm install
+
+      - name: Typecheck and build
+        run: npm run typecheck && npm run build
+
+      - name: Verify package with n8n community scanner
+        run: npx --yes @n8n/scan-community-package .
+
+      - name: Publish to npm with OIDC provenance
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
