@@ -1,11 +1,11 @@
 {
   "name": "n8n-nodes-flowshield",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT",
   "description": "Zero-dependency FlowShield monitoring node for n8n: detect empty runs and AI polite refusals at the edge with Fail-Open pass-through.",
   "author": {
     "name": "sooooooooo101",
-    "email": "sooooooooo101@users.noreply.github.com"
+    "email": "gajml84460@gmail.com"
   },
   "homepage": "https://flowshield-app.gajml84460.workers.dev",
   "repository": {
