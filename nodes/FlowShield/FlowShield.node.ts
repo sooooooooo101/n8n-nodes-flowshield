@@ -137,27 +137,12 @@ export class FlowShield implements INodeType {
         {};
 
       const watchEmptyRun =
-        options.watchEmptyRun !== undefined
-          ? Boolean(options.watchEmptyRun)
-          : Boolean(this.getNodeParameter('watchEmptyRun', 0, true));
-
+        options.watchEmptyRun !== undefined ? Boolean(options.watchEmptyRun) : true;
       const watchAiRefusal =
-        options.watchAiRefusal !== undefined
-          ? Boolean(options.watchAiRefusal)
-          : Boolean(this.getNodeParameter('watchAiRefusal', 0, true));
-
-      const rawCustomPatterns =
-        options.customPatterns !== undefined
-          ? options.customPatterns
-          : this.getNodeParameter('customPatterns', 0, '');
+        options.watchAiRefusal !== undefined ? Boolean(options.watchAiRefusal) : true;
       const customPatterns =
-        typeof rawCustomPatterns === 'string' ? rawCustomPatterns : '';
-
-      const rawTimeout =
-        options.timeoutMs !== undefined
-          ? options.timeoutMs
-          : this.getNodeParameter('timeoutMs', 0, DEFAULT_TIMEOUT_MS);
-      const timeoutMs = clampTimeoutMs(rawTimeout);
+        typeof options.customPatterns === 'string' ? options.customPatterns : '';
+      const timeoutMs = clampTimeoutMs(options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
 
       const detection = evaluateItemsAtEdge(items, {
         watchEmptyRun,
