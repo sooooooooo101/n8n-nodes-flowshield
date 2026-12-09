@@ -1,4 +1,4 @@
-import type { INodeExecutionData } from '../../n8n-types';
+import type { INodeExecutionData } from 'n8n-workflow';
 
 export type EdgeResultType = 'ok' | 'empty_run' | 'ai_refusal';
 

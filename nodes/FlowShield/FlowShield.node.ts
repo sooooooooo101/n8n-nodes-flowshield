@@ -1,9 +1,10 @@
-import type {
-  IExecuteFunctions,
-  INodeExecutionData,
-  INodeType,
-  INodeTypeDescription,
-} from '../../n8n-types';
+import {
+  NodeConnectionTypes,
+  type IExecuteFunctions,
+  type INodeExecutionData,
+  type INodeType,
+  type INodeTypeDescription,
+} from 'n8n-workflow';
 import {
   evaluateItemsAtEdge,
   type EdgeResultType,
@@ -37,18 +38,21 @@ export class FlowShield implements INodeType {
   description: INodeTypeDescription = {
     displayName: 'FlowShield Monitor',
     name: 'flowShield',
-    icon: 'fa:shield-alt',
+    icon: {
+      light: 'file:flowshield.svg',
+      dark: 'file:flowshield.dark.svg',
+    },
     group: ['transform'],
     version: 1,
-    subtitle:
-      '={{$parameter["watchEmptyRun"] ? "Empty" : ""}}{{$parameter["watchEmptyRun"] && $parameter["watchAiRefusal"] ? " + " : ""}}{{$parameter["watchAiRefusal"] ? "AI Refusal" : ""}}',
+    subtitle: '={{$parameter["operation"]}}',
     description:
-      'Monitor n8n workflow output at the edge for empty runs and AI polite refusals with Fail-Open pass-through.',
+      'Monitor n8n workflow output at the edge for empty runs and AI polite refusals with Fail-Open pass-through',
     defaults: {
       name: 'FlowShield Monitor',
     },
-    inputs: ['main'],
-    outputs: ['main'],
+    usableAsTool: true,
+    inputs: [NodeConnectionTypes.Main],
+    outputs: [NodeConnectionTypes.Main],
     credentials: [
       {
         name: 'flowShieldApi',
@@ -57,44 +61,69 @@ export class FlowShield implements INodeType {
     ],
     properties: [
       {
-        displayName: 'Watch Empty Runs',
-        name: 'watchEmptyRun',
-        type: 'boolean',
-        default: true,
-        description:
-          'Whether to flag executions that produce zero items or empty JSON payloads.',
+        displayName: 'Operation',
+        name: 'operation',
+        type: 'options',
+        noDataExpression: true,
+        options: [
+          {
+            name: 'Check Output',
+            value: 'check',
+            action: 'Check workflow output for silent failures',
+            description:
+              'Detect empty runs and AI polite refusals at the edge and send metadata to FlowShield',
+          },
+        ],
+        default: 'check',
       },
       {
-        displayName: 'Watch AI Refusals',
-        name: 'watchAiRefusal',
-        type: 'boolean',
-        default: true,
-        description:
-          'Whether to detect English and Japanese AI polite refusals locally at the edge.',
-      },
-      {
-        displayName: 'Custom Patterns',
-        name: 'customPatterns',
-        type: 'string',
-        typeOptions: {
-          rows: 4,
-        },
-        default: '',
-        placeholder: 'e.g. cannot process, /policy violation/i',
-        description:
-          'Optional comma- or newline-separated keywords or ReDoS-safe /regex/i patterns evaluated locally.',
-      },
-      {
-        displayName: 'Timeout (ms)',
-        name: 'timeoutMs',
-        type: 'number',
-        typeOptions: {
-          minValue: MIN_TIMEOUT_MS,
-          maxValue: MAX_TIMEOUT_MS,
-        },
-        default: DEFAULT_TIMEOUT_MS,
-        description:
-          'Maximum time in milliseconds to wait for the FlowShield ingest endpoint before failing open (500–10000 ms).',
+        displayName: 'Options',
+        name: 'options',
+        type: 'collection',
+        placeholder: 'Add Option',
+        default: {},
+        options: [
+          {
+            displayName: 'Custom Patterns',
+            name: 'customPatterns',
+            type: 'string',
+            typeOptions: {
+              rows: 4,
+            },
+            default: '',
+            placeholder: 'e.g. cannot process, /policy violation/i',
+            description:
+              'Optional comma- or newline-separated keywords or ReDoS-safe /regex/i patterns evaluated locally',
+          },
+          {
+            displayName: 'Request Timeout',
+            name: 'timeoutMs',
+            type: 'number',
+            typeOptions: {
+              minValue: MIN_TIMEOUT_MS,
+              maxValue: MAX_TIMEOUT_MS,
+            },
+            default: DEFAULT_TIMEOUT_MS,
+            description:
+              'Maximum time in milliseconds to wait for the FlowShield ingest endpoint before failing open (500–10000 ms)',
+          },
+          {
+            displayName: 'Watch AI Refusals',
+            name: 'watchAiRefusal',
+            type: 'boolean',
+            default: true,
+            description:
+              'Whether to detect English and Japanese AI polite refusals locally at the edge',
+          },
+          {
+            displayName: 'Watch Empty Runs',
+            name: 'watchEmptyRun',
+            type: 'boolean',
+            default: true,
+            description:
+              'Whether to flag executions that produce zero items or empty JSON payloads',
+          },
+        ],
       },
     ],
   };
@@ -103,18 +132,32 @@ export class FlowShield implements INodeType {
     const items = this.getInputData();
 
     try {
-      const watchEmptyRun = Boolean(
-        this.getNodeParameter('watchEmptyRun', 0, true),
-      );
-      const watchAiRefusal = Boolean(
-        this.getNodeParameter('watchAiRefusal', 0, true),
-      );
-      const rawCustomPatterns = this.getNodeParameter('customPatterns', 0, '');
+      const options =
+        (this.getNodeParameter('options', 0, {}) as Record<string, unknown> | undefined) ??
+        {};
+
+      const watchEmptyRun =
+        options.watchEmptyRun !== undefined
+          ? Boolean(options.watchEmptyRun)
+          : Boolean(this.getNodeParameter('watchEmptyRun', 0, true));
+
+      const watchAiRefusal =
+        options.watchAiRefusal !== undefined
+          ? Boolean(options.watchAiRefusal)
+          : Boolean(this.getNodeParameter('watchAiRefusal', 0, true));
+
+      const rawCustomPatterns =
+        options.customPatterns !== undefined
+          ? options.customPatterns
+          : this.getNodeParameter('customPatterns', 0, '');
       const customPatterns =
         typeof rawCustomPatterns === 'string' ? rawCustomPatterns : '';
-      const timeoutMs = clampTimeoutMs(
-        this.getNodeParameter('timeoutMs', 0, DEFAULT_TIMEOUT_MS),
-      );
+
+      const rawTimeout =
+        options.timeoutMs !== undefined
+          ? options.timeoutMs
+          : this.getNodeParameter('timeoutMs', 0, DEFAULT_TIMEOUT_MS);
+      const timeoutMs = clampTimeoutMs(rawTimeout);
 
       const detection = evaluateItemsAtEdge(items, {
         watchEmptyRun,
@@ -147,7 +190,10 @@ export class FlowShield implements INodeType {
             : undefined;
 
         const payload: FlowShieldIngestPayload = {
-          workflowId: workflow?.id !== undefined && workflow?.id !== null ? String(workflow.id) : 'unknown',
+          workflowId:
+            workflow?.id !== undefined && workflow?.id !== null
+              ? String(workflow.id)
+              : 'unknown',
           workflowName:
             typeof workflow?.name === 'string' && workflow.name.length > 0
               ? workflow.name

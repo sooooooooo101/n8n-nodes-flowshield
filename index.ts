@@ -22,4 +22,4 @@ export type {
   INodeType,
   INodeTypeDescription,
   IWorkflowMetadata,
-} from './n8n-types';
+} from 'n8n-workflow';
